@@ -1,0 +1,9 @@
+/build/
+/build-*/
+/.refs/
+/data/
+__pycache__/
+*.pyc
+*.wav
+*.gguf
+*.f32
