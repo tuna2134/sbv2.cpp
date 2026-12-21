@@ -10,6 +10,10 @@
 namespace sbv2 {
 
 GgufModel::~GgufModel() {
+    reset();
+}
+
+void GgufModel::reset() {
     if (buf_) {
         ggml_backend_buffer_free(buf_);
         buf_ = nullptr;
@@ -25,18 +29,7 @@ GgufModel::~GgufModel() {
 }
 
 void GgufModel::load(const std::string& path) {
-    if (ctx_) {
-        ggml_free(ctx_);
-        ctx_ = nullptr;
-    }
-    if (buf_) {
-        ggml_backend_buffer_free(buf_);
-        buf_ = nullptr;
-    }
-    if (gguf_) {
-        gguf_free(gguf_);
-        gguf_ = nullptr;
-    }
+    reset();
     path_ = path;
     gguf_init_params params{};
     // Mirror llama.cpp's model loader: create tensor metadata first, allocate
@@ -47,20 +40,19 @@ void GgufModel::load(const std::string& path) {
     params.ctx = &ctx_;
     gguf_ = gguf_init_from_file(path.c_str(), params);
     if (!gguf_ || !ctx_) {
+        reset();
         throw std::runtime_error("failed to load GGUF file: " + path);
     }
     buf_ = ggml_backend_alloc_ctx_tensors_from_buft(ctx_, ggml_backend_cpu_buffer_type());
     if (!buf_) {
-        ggml_free(ctx_);
-        ctx_ = nullptr;
-        gguf_free(gguf_);
-        gguf_ = nullptr;
+        reset();
         throw std::runtime_error("failed to allocate CPU backend buffer for GGUF weights: " + path);
     }
     ggml_backend_buffer_set_usage(buf_, GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
 
     std::ifstream file(path, std::ios::binary);
     if (!file) {
+        reset();
         throw std::runtime_error("failed to reopen GGUF file: " + path);
     }
     const size_t data_offset = gguf_get_data_offset(gguf_);
@@ -69,6 +61,7 @@ void GgufModel::load(const std::string& path) {
          t = ggml_get_next_tensor(ctx_, t)) {
         const int64_t id = gguf_find_tensor(gguf_, t->name);
         if (id < 0) {
+            reset();
             throw std::runtime_error(std::string("GGUF tensor info missing for: ") + t->name);
         }
         const size_t nbytes = ggml_nbytes(t);
@@ -76,17 +69,59 @@ void GgufModel::load(const std::string& path) {
         file.seekg(static_cast<std::streamoff>(data_offset + gguf_get_tensor_offset(gguf_, id)),
                    std::ios::beg);
         if (!file) {
+            reset();
             throw std::runtime_error(std::string("failed to seek GGUF tensor: ") + t->name);
         }
         while (offset < nbytes) {
             const size_t n = std::min(chunk.size(), nbytes - offset);
             file.read(reinterpret_cast<char*>(chunk.data()), static_cast<std::streamsize>(n));
             if (!file) {
+                reset();
                 throw std::runtime_error(std::string("failed to read GGUF tensor: ") + t->name);
             }
             ggml_backend_tensor_set(t, chunk.data(), offset, n);
             offset += n;
         }
+    }
+}
+
+void GgufModel::load_from_buffer(const void* data, size_t size) {
+    reset();
+    if (!data || size == 0) {
+        throw std::runtime_error("cannot load GGUF from an empty buffer");
+    }
+    path_.clear();
+    gguf_init_params params{};
+    params.no_alloc = true;
+    params.ctx = &ctx_;
+    gguf_ = gguf_init_from_buffer(data, size, params);
+    if (!gguf_ || !ctx_) {
+        reset();
+        throw std::runtime_error("failed to parse GGUF buffer");
+    }
+    buf_ = ggml_backend_alloc_ctx_tensors_from_buft(ctx_, ggml_backend_cpu_buffer_type());
+    if (!buf_) {
+        reset();
+        throw std::runtime_error("failed to allocate CPU backend buffer for GGUF weights");
+    }
+    ggml_backend_buffer_set_usage(buf_, GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
+
+    const uint8_t* base = static_cast<const uint8_t*>(data);
+    const size_t data_offset = gguf_get_data_offset(gguf_);
+    for (ggml_tensor* t = ggml_get_first_tensor(ctx_); t != nullptr;
+         t = ggml_get_next_tensor(ctx_, t)) {
+        const int64_t id = gguf_find_tensor(gguf_, t->name);
+        if (id < 0) {
+            reset();
+            throw std::runtime_error(std::string("GGUF tensor info missing for: ") + t->name);
+        }
+        const size_t offset = data_offset + gguf_get_tensor_offset(gguf_, id);
+        const size_t nbytes = ggml_nbytes(t);
+        if (offset > size || nbytes > size - offset) {
+            reset();
+            throw std::runtime_error(std::string("GGUF tensor data is out of bounds: ") + t->name);
+        }
+        ggml_backend_tensor_set(t, base + offset, 0, nbytes);
     }
 }
 

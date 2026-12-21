@@ -51,6 +51,7 @@ src/
   main.cpp                       # sbv2-cli
 scripts/download_openjtalk_dict.sh
 benchmarks/benchmark.py          # Python パフォーマンステスト
+examples/load_from_memory.cpp    # メモリ上の GGUF からロードする例
 third_party/utf8proc/            # NFKC 正規化
 tests/
 ```
@@ -112,6 +113,7 @@ cmake --build build -j
 
 - `build/libsbv2.a`
 - `build/sbv2-cli`
+- `build/sbv2-example-memory` (`SBV2_BUILD_EXAMPLES=ON` のとき)
 
 ## OpenJTalk 辞書
 
@@ -255,6 +257,8 @@ int main() {
 struct EngineOptions {
     std::string vits_gguf;
     std::string bert_gguf;
+    ByteView vits_gguf_bytes;   // 非空ならパスより優先
+    ByteView bert_gguf_bytes;   // 非空ならパスより優先
     std::string openjtalk_dict;
     int n_threads = 4;
 };
@@ -274,6 +278,60 @@ public:
 ```
 
 `synthesize` は 44.1 kHz (モデルの `sample_rate`) のモノラル float 波形を返します。`write_wav_pcm16` は Style-Bert-VITS2 と同様に最大振幅で正規化して 16-bit PCM WAV を書き出します。
+
+### メモリ上の GGUF からロード
+
+ファイルパスの代わりに、GGUF のバイト列からロードできます。`ByteView` は非所有ビューなので、指すメモリは `TTS::load()` が戻るまで有効にしてください。`load()` は重みを内部のバックエンドバッファへコピーするため、ロード完了後に元のバイト列を解放できます。
+
+```cpp
+#include <fstream>
+#include <iterator>
+#include <vector>
+
+#include "sbv2.h"
+#include "wav.h"
+
+std::vector<uint8_t> read_file(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    return std::vector<uint8_t>(std::istreambuf_iterator<char>(f),
+                                std::istreambuf_iterator<char>());
+}
+
+int main() {
+    auto vits_bytes = read_file("model.gguf");
+    auto bert_bytes = read_file("jp_bert.gguf");
+
+    sbv2::EngineOptions options;
+    options.vits_gguf_bytes = vits_bytes;  // std::vector<uint8_t> から暗黙変換
+    options.bert_gguf_bytes = bert_bytes;
+    options.openjtalk_dict = "data/open_jtalk_dic_utf_8-1.11";
+
+    sbv2::TTS tts;
+    tts.load(options);
+
+    // load() 後は元のバイト列を解放してもよい
+    vits_bytes.clear();
+    bert_bytes.clear();
+
+    auto audio = tts.synthesize("こんにちは、世界。");
+    sbv2::write_wav_pcm16("out.wav", audio, tts.config().sample_rate);
+}
+```
+
+ポインタとサイズを直接渡す場合は `ByteView(data, size)` を使います。
+
+```cpp
+options.vits_gguf_bytes = sbv2::ByteView(ptr, size);
+```
+
+ロード中は入力のバイト列と内部の重みバッファが同時に存在するため、その分の一時的なピークメモリが必要です。ロード完了後に元のバイト列を解放すれば、通常のファイルロードと同じメモリ量に戻ります。
+
+実行可能な例は [examples/load_from_memory.cpp](examples/load_from_memory.cpp) にあります。
+
+```bash
+./build/sbv2-example-memory model.gguf jp_bert.gguf \
+  data/open_jtalk_dic_utf_8-1.11 "こんにちは、世界。" out.wav
+```
 
 ## GGUF 仕様
 

@@ -12,6 +12,7 @@ endif()
 
 option(SBV2_BUILD_CLI "Build the sbv2 CLI" ON)
 option(SBV2_BUILD_TESTS "Build tests" ON)
+option(SBV2_BUILD_EXAMPLES "Build example programs" ON)
 option(SBV2_FETCH_GGML "Fetch ggml from GitHub when it is not provided" ON)
 option(SBV2_FETCH_OPENJTALK "Fetch open_jtalk from GitHub when it is not provided" ON)
 
@@ -143,4 +144,9 @@ if(SBV2_BUILD_TESTS)
 
     add_executable(sbv2_test_spline tests/test_spline.cpp)
     target_link_libraries(sbv2_test_spline PRIVATE sbv2)
+endif()
+
+if(SBV2_BUILD_EXAMPLES)
+    add_executable(sbv2-example-memory examples/load_from_memory.cpp)
+    target_link_libraries(sbv2-example-memory PRIVATE sbv2)
 endif()

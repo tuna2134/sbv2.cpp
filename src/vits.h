@@ -62,6 +62,7 @@ struct SynthesisParams {
 class VitsModel {
 public:
     void load(const std::string& gguf_path, int n_threads = 4);
+    void load_from_buffer(const void* data, size_t size, int n_threads = 4);
 
     const VitsConfig& config() const { return config_; }
 
@@ -78,6 +79,8 @@ private:
     VitsConfig config_;
     std::vector<float> style_vectors_;
     int n_threads_ = 4;
+
+    void finish_load(int n_threads);
 
     const ggml_tensor* tensor(const std::string& name) const { return gguf_.tensor(name); }
     const ggml_tensor* tensor_opt(const std::string& name) const { return gguf_.tensor_opt(name); }

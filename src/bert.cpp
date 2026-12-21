@@ -60,6 +60,15 @@ std::string get_optional_str(const GgufModel& m, const std::string& key, const s
 
 void BertModel::load(const std::string& gguf_path) {
     gguf_.load(gguf_path);
+    finish_load();
+}
+
+void BertModel::load_from_buffer(const void* data, size_t size) {
+    gguf_.load_from_buffer(data, size);
+    finish_load();
+}
+
+void BertModel::finish_load() {
     if (gguf_.get_str("general.architecture") != "deberta-v2") {
         throw std::runtime_error("BERT GGUF is not a deberta-v2 model");
     }

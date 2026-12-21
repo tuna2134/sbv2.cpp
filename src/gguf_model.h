@@ -23,6 +23,7 @@ public:
     GgufModel& operator=(const GgufModel&) = delete;
 
     void load(const std::string& path);
+    void load_from_buffer(const void* data, size_t size);
 
     bool has(const std::string& key) const;
     uint32_t get_u32(const std::string& key, uint32_t def = 0) const;
@@ -40,6 +41,8 @@ public:
     const std::string& path() const { return path_; }
 
 private:
+    void reset();
+
     std::string path_;
     gguf_context* gguf_ = nullptr;
     ggml_context* ctx_ = nullptr;

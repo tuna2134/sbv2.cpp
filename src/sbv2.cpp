@@ -22,13 +22,27 @@ TTS::TTS() : impl_(new Impl()) {}
 TTS::~TTS() = default;
 
 void TTS::load(const EngineOptions& options) {
-    if (options.vits_gguf.empty() || options.bert_gguf.empty() || options.openjtalk_dict.empty()) {
-        throw std::runtime_error("TTS::load requires vits_gguf, bert_gguf and openjtalk_dict");
+    const bool has_vits_bytes = !options.vits_gguf_bytes.empty();
+    const bool has_bert_bytes = !options.bert_gguf_bytes.empty();
+    if ((!has_vits_bytes && options.vits_gguf.empty()) ||
+        (!has_bert_bytes && options.bert_gguf.empty()) ||
+        options.openjtalk_dict.empty()) {
+        throw std::runtime_error(
+            "TTS::load requires VITS/BERT model data (path or bytes) and openjtalk_dict");
     }
     impl_->frontend.load(options.openjtalk_dict);
     impl_->n_threads = options.n_threads > 0 ? options.n_threads : 4;
-    bert_.load(options.bert_gguf);
-    vits_.load(options.vits_gguf, impl_->n_threads);
+    if (has_bert_bytes) {
+        bert_.load_from_buffer(options.bert_gguf_bytes.data, options.bert_gguf_bytes.size);
+    } else {
+        bert_.load(options.bert_gguf);
+    }
+    if (has_vits_bytes) {
+        vits_.load_from_buffer(options.vits_gguf_bytes.data, options.vits_gguf_bytes.size,
+                               impl_->n_threads);
+    } else {
+        vits_.load(options.vits_gguf, impl_->n_threads);
+    }
     impl_->g2p = std::make_unique<JapaneseG2P>(impl_->frontend, bert_.tokenizer());
     impl_->loaded = true;
 }

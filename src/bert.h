@@ -38,6 +38,7 @@ struct BertConfig {
 class BertModel {
 public:
     void load(const std::string& gguf_path);
+    void load_from_buffer(const void* data, size_t size);
 
     const BertConfig& config() const { return config_; }
     const BertTokenizer& tokenizer() const { return tokenizer_; }
@@ -56,6 +57,8 @@ private:
     GgufModel gguf_;
     BertTokenizer tokenizer_;
     BertConfig config_;
+
+    void finish_load();
 };
 
 }  // namespace sbv2

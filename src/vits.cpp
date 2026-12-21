@@ -112,6 +112,15 @@ std::vector<float> depthwise_conv1d(const ggml_tensor* w, const ggml_tensor* b,
 
 void VitsModel::load(const std::string& gguf_path, int n_threads) {
     gguf_.load(gguf_path);
+    finish_load(n_threads);
+}
+
+void VitsModel::load_from_buffer(const void* data, size_t size, int n_threads) {
+    gguf_.load_from_buffer(data, size);
+    finish_load(n_threads);
+}
+
+void VitsModel::finish_load(int n_threads) {
     n_threads_ = n_threads > 0 ? n_threads : 4;
     if (gguf_.get_str("general.architecture") != "style-bert-vits2") {
         throw std::runtime_error("VITS GGUF has unexpected architecture");

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -9,9 +11,26 @@
 
 namespace sbv2 {
 
+// Non-owning view of a binary GGUF buffer.  The memory only has to remain
+// valid until TTS::load() returns; the model is copied into its own weight
+// buffers during loading.
+struct ByteView {
+    const uint8_t* data = nullptr;
+    size_t size = 0;
+
+    ByteView() = default;
+    ByteView(const uint8_t* data_, size_t size_) : data(data_), size(size_) {}
+    ByteView(const std::vector<uint8_t>& bytes) : data(bytes.data()), size(bytes.size()) {}
+
+    bool empty() const { return data == nullptr || size == 0; }
+};
+
 struct EngineOptions {
     std::string vits_gguf;
     std::string bert_gguf;
+    // If non-empty, loaded from memory and takes precedence over the path.
+    ByteView vits_gguf_bytes;
+    ByteView bert_gguf_bytes;
     std::string openjtalk_dict;
     int n_threads = 4;
 };
